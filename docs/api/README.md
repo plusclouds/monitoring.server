@@ -236,7 +236,7 @@ Device types: `network`, `server`, `bmc`, `camera`, `web`, `hypervisor_pool`, `h
 
 | Method | Path | Purpose | Role |
 | --- | --- | --- | --- |
-| `GET` | `/metrics/series` | Series of a device or check (`device_id` or `check_id` required) | |
+| `GET` | `/metrics/series` | Series of a device or check (`device_id` or `check_id` required; `?limit=` 1 to 500, default 200, `?cursor=`) | |
 | `GET` | `/metrics/query` | Points of the selected series | |
 | `GET` | `/metrics/summary` | Statistics over a window: count, min, max, avg, stddev, p50, p95, p99, last | |
 | `GET` | `/metrics/retention-classes` | Retention classes and how long each level is kept | |

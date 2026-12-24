@@ -4,6 +4,7 @@ Notable changes per release. Format follows [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 ### Added
+- Cursor pagination on `GET /v1/metrics/series` (`cursor`, `limit`, `next_cursor`). A device with more than 200 series is now listed in pages instead of being rejected.
 - Monitoring agent (`cmd/agent`, F15): one static binary to copy into any Docker image (`COPY --from=registry.plusclouds.com/monitoring-agent /agent ...`, `ENTRYPOINT ["agent","run","--", ...]`) or run as a sidecar. Collectors: host/container (cgroup-aware), Docker engine, tcp/http/process probes, redis, postgres, nginx, php-fpm, elasticsearch, node.js. See `docs/agent.md` and ADR-0016.
 - `host.agent` ingester plugin and push token for it (weight 2 in usage metering, to be confirmed); unique `agent_id` per tenant (migration 00026).
 - `Dockerfile.agent`, `make build-agent`, CI builds and pushes `monitoring-agent` with every version tag.

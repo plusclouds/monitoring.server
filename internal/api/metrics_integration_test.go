@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"net/url"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -100,6 +101,25 @@ func TestMetricsStoreAndQuery(t *testing.T) {
 		}
 	}
 	e.must(e.do("GET", "/v1/metrics/series", k, nil), 422)
+
+	// Pages of 3 return the same series in the same order.
+	var paged []any
+	for cursor, pages := "", 0; ; pages++ {
+		if pages > len(series) {
+			t.Fatal("next_cursor never ends")
+		}
+		body := e.must(e.do("GET", "/v1/metrics/series?limit=3&device_id="+dev+cursor, k, nil), 200).body
+		paged = append(paged, body["items"].([]any)...)
+		next, ok := body["next_cursor"].(string)
+		if !ok {
+			break
+		}
+		cursor = "&cursor=" + next
+	}
+	if !reflect.DeepEqual(paged, series) {
+		t.Errorf("paged series = %v, want %v", paged, series)
+	}
+	e.must(e.do("GET", "/v1/metrics/series?cursor=nope&device_id="+dev, k, nil), 400)
 
 	from, to := base, base.Add(time.Hour)
 	sel := "&check_id=" + chk + "&name=total_ms&name=connect_ms"
