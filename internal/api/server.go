@@ -27,6 +27,7 @@ import (
 	"github.com/plusclouds/monitoring.server/internal/credential"
 	"github.com/plusclouds/monitoring.server/internal/crypto"
 	"github.com/plusclouds/monitoring.server/internal/execute"
+	"github.com/plusclouds/monitoring.server/internal/mcpserver"
 	"github.com/plusclouds/monitoring.server/internal/store"
 	"github.com/plusclouds/monitoring.server/internal/tenancy"
 	"github.com/plusclouds/monitoring.server/internal/tlsconf"
@@ -172,6 +173,10 @@ func (s *Server) Handler() (http.Handler, error) {
 	h = http.StripPrefix("/v1", h)
 	mux := http.NewServeMux()
 	mux.Handle("/v1/", h)
+	if s.cfg.MCP {
+		// Tool calls go through h, which authorizes and rate limits them.
+		mux.Handle("/mcp", withMaxBody(int64(s.cfg.MaxBody))(s.authenticate(mcpserver.New(h))))
+	}
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok\n")) })
 	if s.cfg.Docs {
 		if err := s.docsRoutes(mux); err != nil {

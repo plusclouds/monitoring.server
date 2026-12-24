@@ -146,6 +146,7 @@ type API struct {
 	IdempotencyTTL        Duration    `yaml:"idempotency_ttl"`
 	PlatformRatePerMinute int         `yaml:"platform_rate_per_minute"`
 	Docs                  bool        `yaml:"docs"`
+	MCP                   bool        `yaml:"mcp"` // MCP endpoint at /mcp
 	Events                APIEvents   `yaml:"events"`
 }
 

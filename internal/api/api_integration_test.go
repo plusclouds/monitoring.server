@@ -36,10 +36,13 @@ type env struct {
 }
 
 // setup resets the database, bootstraps it and starts the API.
-func setup(t *testing.T, standalone bool) *env {
+func setup(t *testing.T, standalone bool, opts ...func(*config.Config)) *env {
 	t.Helper()
 	db.Reset(t)
 	cfg := config.Default()
+	for _, o := range opts {
+		o(&cfg)
+	}
 	res, err := admin.Bootstrap(context.Background(), db.System, admin.BootstrapOptions{
 		Standalone: standalone, TenantName: "acme", TenantDefaults: cfg.Platform.TenantDefaults,
 	})

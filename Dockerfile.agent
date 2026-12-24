@@ -12,7 +12,7 @@
 #
 # Build with:
 #   docker build -f Dockerfile.agent --build-arg VERSION=$(git describe --tags --always) -t monitoring-agent .
-FROM golang:1.27 AS build
+FROM golang:1.27.5 AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download

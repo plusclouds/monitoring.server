@@ -36,10 +36,13 @@ lint:
 vuln:
 	$(GO) run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
 
+# github.com/segmentio/asm (linked through the MCP SDK) is MIT-0, MIT without
+# the attribution condition, which go-licenses cannot identify.
 licenses:
 	$(GO) run github.com/google/go-licenses/v2@v2.0.1 check ./... \
 		--allowed_licenses=$(ALLOWED_LICENSES) \
-		--ignore github.com/plusclouds/monitoring.server
+		--ignore github.com/plusclouds/monitoring.server \
+		--ignore github.com/segmentio/asm
 
 tidy-check:
 	$(GO) mod tidy -diff
