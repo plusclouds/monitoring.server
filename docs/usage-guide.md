@@ -380,6 +380,29 @@ mon "$MON_URL/v1/audit?limit=50"                      # who did what, tamper-evi
 
 Use one key per integration, so you can revoke one without touching the rest.
 
+### AI assistants (MCP)
+
+The engine can serve [MCP](https://modelcontextprotocol.io) over streamable HTTP at `/mcp`. It is off by default:
+
+```yaml
+api:
+  mcp: true        # or MONITOR_API__MCP=true
+```
+
+Connect a client with an API key, for example Claude Code:
+
+```bash
+claude mcp add --transport http monitoring https://monitor.example.com/mcp \
+  --header "Authorization: Bearer $MONITOR_KEY"
+```
+
+| Tools | Key role needed |
+| --- | --- |
+| `list_devices`, `get_device`, `list_checks`, `get_check`, `get_check_state`, `list_metric_series`, `query_metrics`, `summarize_metrics`, `list_incidents`, `get_incident`, `list_plugins`, `get_plugin`, `list_credentials`, `list_sites` | read-only |
+| `add_host`, `add_check` | operator |
+
+Give the assistant a read-only key unless it should add things. Each tool is a `/v1` request, so roles and audit apply as usual. Every MCP request, the handshake included, counts once against the key's rate limit; JSON-RPC batches are refused. There are no tools to change or delete. A platform key also sends `X-Tenant-External-ID` (and optionally `X-Actor-External-ID`) as headers.
+
 ## 12. Infrastructure as code
 
 Every resource that you create with a script can carry an `external` reference (`source`, `type`, `id`) and be addressed by it with an idempotent `PUT .../by-external-id/{id}`. That gives you create-or-update semantics without storing the server's UUIDs:

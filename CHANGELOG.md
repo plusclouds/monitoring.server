@@ -3,6 +3,15 @@
 Notable changes per release. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are git tags. The project is pre-1.0: the API can change between minor versions. Per-milestone detail is in [docs/progress.md](docs/progress.md).
 
 ## [Unreleased]
+
+## [0.18.0] - 2026-12-25
+### Added
+- MCP server at `/mcp` (`api.mcp: true`, off by default): read tools for devices, checks, metrics and alerts, and `add_host` and `add_check`. Same API keys, roles, limits and audit as `/v1`. See the usage guide.
+
+### Security
+- Built with Go 1.27.5 and `golang.org/x/net` 0.64.0, which fix advisories reported by govulncheck.
+
+## [Earlier, not yet filed by version]
 ### Added
 - Cursor pagination on `GET /v1/metrics/series` (`cursor`, `limit`, `next_cursor`). A device with more than 200 series is now listed in pages instead of being rejected.
 - Monitoring agent (`cmd/agent`, F15): one static binary to copy into any Docker image (`COPY --from=registry.plusclouds.com/monitoring-agent /agent ...`, `ENTRYPOINT ["agent","run","--", ...]`) or run as a sidecar. Collectors: host/container (cgroup-aware), Docker engine, tcp/http/process probes, redis, postgres, nginx, php-fpm, elasticsearch, node.js. See `docs/agent.md` and ADR-0016.

@@ -27,6 +27,7 @@ import (
 	"github.com/plusclouds/monitoring.server/internal/credential"
 	"github.com/plusclouds/monitoring.server/internal/crypto"
 	"github.com/plusclouds/monitoring.server/internal/execute"
+	"github.com/plusclouds/monitoring.server/internal/mcpserver"
 	"github.com/plusclouds/monitoring.server/internal/store"
 	"github.com/plusclouds/monitoring.server/internal/tenancy"
 	"github.com/plusclouds/monitoring.server/internal/tlsconf"
@@ -165,13 +166,19 @@ func (s *Server) Handler() (http.Handler, error) {
 		trusted = append(trusted, pr)
 	}
 
-	h := validate(routes)
-	h = s.rateLimit(h)
-	h = s.authenticate(h)
-	h = withMaxBody(int64(s.cfg.MaxBody))(h)
-	h = http.StripPrefix("/v1", h)
+	v1 := func(h http.Handler) http.Handler {
+		return http.StripPrefix("/v1", withMaxBody(int64(s.cfg.MaxBody))(s.authenticate(h)))
+	}
+	h := v1(s.rateLimit(validate(routes)))
 	mux := http.NewServeMux()
 	mux.Handle("/v1/", h)
+	if s.cfg.MCP {
+		// Every MCP request costs one token here (batches are refused), so
+		// its tool call is not limited a second time. The SDK runs tools on
+		// its own goroutines, which need their own panic recovery.
+		tools := mcpserver.New(withRecover(s.log)(v1(validate(routes))))
+		mux.Handle("/mcp", withMaxBody(int64(s.cfg.MaxBody))(s.authenticate(s.rateLimit(tools))))
+	}
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok\n")) })
 	if s.cfg.Docs {
 		if err := s.docsRoutes(mux); err != nil {

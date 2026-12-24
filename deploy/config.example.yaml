@@ -155,6 +155,9 @@ api:
   # API reference at /docs and the spec at /v1/openapi.json and
   # /v1/openapi.yaml, without authentication (the spec is public).
   docs: true
+  # Model Context Protocol endpoint at /mcp, for AI assistants. Takes the same
+  # API keys as /v1; a key with the operator role can add devices and checks.
+  mcp: false
   events:
     replay_window: 10m     # SSE Last-Event-ID replay
     telemetry_tick_interval: 5s

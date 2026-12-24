@@ -9,7 +9,7 @@
 # runs ($CI_CACHE_DIR, default ~/.cache/monitoring-ci).
 set -euo pipefail
 
-GO_IMAGE=${GO_IMAGE:-golang:1.27}
+GO_IMAGE=${GO_IMAGE:-golang:1.27.5}
 LINT_IMAGE=${LINT_IMAGE:-golangci/golangci-lint:v2.14.0}
 CACHE=${CI_CACHE_DIR:-$HOME/.cache/monitoring-ci}
 mkdir -p "$CACHE/gopath" "$CACHE/gobuild" "$CACHE/lint" "$CACHE/home"

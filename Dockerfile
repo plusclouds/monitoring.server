@@ -2,7 +2,7 @@
 #   docker build --build-arg VERSION=$(git describe --tags --always) \
 #                --build-arg COMMIT=$(git rev-parse HEAD) -t monitor .
 # Or run the whole stack with: docker compose -f deploy/docker-compose.yml up -d
-FROM golang:1.27 AS build
+FROM golang:1.27.5 AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
