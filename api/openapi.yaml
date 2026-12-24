@@ -1849,24 +1849,31 @@ paths:
       description: |
         A series is one metric of one check. When a plugin's metric layout
         or the retention class changes, a new series with the same name
-        starts; queries merge them by check, object and name.
+        starts; queries merge them by check, object and name. Series are
+        ordered by device, check, object and name. Follow `next_cursor` with
+        the same filters until it is null.
       parameters:
         - $ref: "#/components/parameters/MetricDeviceID"
         - $ref: "#/components/parameters/MetricCheckID"
         - $ref: "#/components/parameters/MetricName"
         - $ref: "#/components/parameters/MetricObject"
+        - $ref: "#/components/parameters/Cursor"
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 500, default: 200 }
       responses:
         "200":
-          description: Series, at most 200
+          description: A page of series
           content:
             application/json:
               schema:
                 type: object
-                required: [items]
+                required: [items, next_cursor]
                 properties:
                   items:
                     type: array
                     items: { $ref: "#/components/schemas/MetricSeries" }
+                  next_cursor: { type: [string, "null"] }
         default: { $ref: "#/components/responses/Problem" }
 
   /metrics/query:

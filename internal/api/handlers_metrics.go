@@ -2,7 +2,10 @@ package api
 
 import (
 	"context"
+	"encoding/base64"
+	"encoding/json"
 	"math"
+	"net/http"
 	"time"
 
 	"github.com/google/uuid"
@@ -22,21 +25,59 @@ func selector(device, check *uuid.UUID, names *[]string, object *string) metrics
 	return sel
 }
 
+func encodeSeriesCursor(c metrics.SeriesCursor) string {
+	b, _ := json.Marshal(c)
+	return base64.RawURLEncoding.EncodeToString(b)
+}
+
+func decodeSeriesCursor(s string) (*metrics.SeriesCursor, error) {
+	var c metrics.SeriesCursor
+	b, err := base64.RawURLEncoding.DecodeString(s)
+	if err == nil {
+		err = json.Unmarshal(b, &c)
+	}
+	if err != nil {
+		return nil, problem(http.StatusBadRequest, "invalid-cursor", "Invalid cursor", "Use next_cursor from the previous page.")
+	}
+	return &c, nil
+}
+
 func (s *Server) ListMetricSeries(ctx context.Context, req gen.ListMetricSeriesRequestObject) (gen.ListMetricSeriesResponseObject, error) {
 	_, t, err := tenantScope(ctx, roleReadOnly, false)
 	if err != nil {
 		return nil, err
 	}
 	q := req.Params
+	// The default is the former cap, so clients that do not page still get
+	// as many series as before.
+	limit := metrics.MaxSeries
+	if q.Limit != nil {
+		limit = *q.Limit
+	}
+	var after *metrics.SeriesCursor
+	if q.Cursor != nil {
+		if after, err = decodeSeriesCursor(*q.Cursor); err != nil {
+			return nil, err
+		}
+	}
 	var list []metrics.Series
 	err = s.tx(ctx, t, func(tx pgx.Tx) error {
-		list, err = metrics.ListSeries(ctx, tx, selector(q.DeviceId, q.CheckId, q.Name, q.Object))
+		// One extra row tells whether there is a next page.
+		list, err = metrics.PageSeries(ctx, tx, selector(q.DeviceId, q.CheckId, q.Name, q.Object), after, limit+1)
 		return err
 	})
 	if err != nil {
 		return nil, err
 	}
-	out := gen.ListMetricSeries200JSONResponse{Items: make([]gen.MetricSeries, len(list))}
+	var next *string
+	if len(list) > limit {
+		list = list[:limit]
+		last := list[limit-1]
+		c := encodeSeriesCursor(metrics.SeriesCursor{DeviceID: last.DeviceID, CheckID: last.CheckID,
+			Object: last.Object, Name: last.Name, ID: last.ID})
+		next = &c
+	}
+	out := gen.ListMetricSeries200JSONResponse{Items: make([]gen.MetricSeries, len(list)), NextCursor: next}
 	for i, x := range list {
 		out.Items[i] = gen.MetricSeries{Id: x.ID, DeviceId: x.DeviceID, CheckId: x.CheckID, Plugin: x.Plugin,
 			Object: x.Object, Name: x.Name, Unit: x.Unit, Kind: gen.MetricSeriesKind(x.Kind), RetentionClass: x.Class}

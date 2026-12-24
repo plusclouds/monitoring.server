@@ -44,9 +44,31 @@ type Selector struct {
 // MaxSeries is the most series one selector may match.
 const MaxSeries = 200
 
-// ListSeries returns the series of a selector, in a transaction scoped to
-// the tenant (RLS).
+// SeriesCursor is the sort key of the last series of a page.
+type SeriesCursor struct {
+	DeviceID uuid.UUID `json:"d"`
+	CheckID  uuid.UUID `json:"c"`
+	Object   string    `json:"o"`
+	Name     string    `json:"n"`
+	ID       int64     `json:"i"`
+}
+
+// ListSeries returns all series of a selector, in a transaction scoped to
+// the tenant (RLS). It fails when more than MaxSeries match.
 func ListSeries(ctx context.Context, tx pgx.Tx, sel Selector) ([]Series, error) {
+	out, err := PageSeries(ctx, tx, sel, nil, MaxSeries+1)
+	if err != nil {
+		return nil, err
+	}
+	if len(out) > MaxSeries {
+		return nil, errs.Invalidf("name", "the selector matches more than %d series; narrow it", MaxSeries)
+	}
+	return out, nil
+}
+
+// PageSeries returns at most limit series of a selector that sort after the
+// cursor, or from the start when after is nil.
+func PageSeries(ctx context.Context, tx pgx.Tx, sel Selector, after *SeriesCursor, limit int) ([]Series, error) {
 	if sel.DeviceID == nil && sel.CheckID == nil {
 		return nil, errs.Invalidf("device_id", "a device_id or a check_id is required")
 	}
@@ -68,6 +90,12 @@ func ListSeries(ctx context.Context, tx pgx.Tx, sel Selector) ([]Series, error) 
 	if sel.Object != nil {
 		add("g.object_key = $%d", *sel.Object)
 	}
+	if after != nil {
+		args = append(args, after.DeviceID, after.CheckID, after.Object, after.Name, after.ID)
+		n := len(args)
+		where = append(where, fmt.Sprintf("(g.device_id, g.source_id, g.object_key, s.name, s.id) > ($%d, $%d, $%d, $%d, $%d)",
+			n-4, n-3, n-2, n-1, n))
+	}
 	rows, err := tx.Query(ctx, `
 		SELECT s.id, g.device_id, g.source_id, g.plugin, g.object_key, s.name, s.unit, s.kind, rc.name,
 		       g.retention_class, g.id, s.slot
@@ -76,23 +104,16 @@ func ListSeries(ctx context.Context, tx pgx.Tx, sel Selector) ([]Series, error) 
 		  JOIN retention_classes rc ON rc.id = g.retention_class
 		 WHERE `+strings.Join(where, " AND ")+`
 		 ORDER BY g.device_id, g.source_id, g.object_key, s.name, s.id
-		 LIMIT `+fmt.Sprint(MaxSeries+1), args...)
+		 LIMIT `+fmt.Sprint(limit), args...)
 	if err != nil {
 		return nil, err
 	}
-	out, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Series, error) {
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Series, error) {
 		var s Series
 		err := r.Scan(&s.ID, &s.DeviceID, &s.CheckID, &s.Plugin, &s.Object, &s.Name, &s.Unit, &s.Kind, &s.Class,
 			&s.classID, &s.groupID, &s.slot)
 		return s, err
 	})
-	if err != nil {
-		return nil, err
-	}
-	if len(out) > MaxSeries {
-		return nil, errs.Invalidf("name", "the selector matches more than %d series; narrow it", MaxSeries)
-	}
-	return out, nil
 }
 
 // Aggregations of a query.
