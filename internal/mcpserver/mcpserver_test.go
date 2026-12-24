@@ -182,3 +182,25 @@ func matches(spec, path string) bool {
 	}
 	return true
 }
+
+func TestPanicIsToolError(t *testing.T) {
+	ts := httptest.NewServer(New(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { panic("boom") })))
+	t.Cleanup(ts.Close)
+	s, err := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "1"}, nil).Connect(context.Background(),
+		&mcp.StreamableClientTransport{Endpoint: ts.URL, DisableStandaloneSSE: true}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	if text, isError := call(t, s, "list_sites", nil); !isError || strings.Contains(text, "boom") {
+		t.Errorf("%v %s", isError, text)
+	}
+}
+
+func TestBatchRefused(t *testing.T) {
+	w := httptest.NewRecorder()
+	New(http.NotFoundHandler()).ServeHTTP(w, httptest.NewRequestWithContext(context.Background(), "POST", "/mcp", strings.NewReader(" \n[{}]")))
+	if w.Code != http.StatusBadRequest {
+		t.Errorf("status %d", w.Code)
+	}
+}

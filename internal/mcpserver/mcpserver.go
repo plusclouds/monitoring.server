@@ -8,7 +8,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
+	"log/slog"
 	"maps"
 	"net/http"
 	"net/url"
@@ -24,10 +27,11 @@ To add a host: add_host, then add_check. Before add_check, read the plugin's con
 Lists are paged: pass next_cursor back as cursor until it is null.`
 
 // New returns the MCP endpoint (streamable HTTP, stateless). api serves the
-// REST API under /v1. The caller of New authenticates requests to it.
+// REST API under /v1. The caller of New authenticates and rate limits
+// requests to it; one request carries one message.
 func New(api http.Handler) http.Handler {
 	cache := mcp.NewSchemaCache() // a server is built per request
-	return mcp.NewStreamableHTTPHandler(func(r *http.Request) *mcp.Server {
+	return refuseBatches(mcp.NewStreamableHTTPHandler(func(r *http.Request) *mcp.Server {
 		s := mcp.NewServer(&mcp.Implementation{Name: "monitoring", Version: buildinfo.Version},
 			&mcp.ServerOptions{Instructions: instructions, SchemaCache: cache})
 		register(s, &client{api: api, in: r})
@@ -38,6 +42,24 @@ func New(api http.Handler) http.Handler {
 		// Every request needs a Bearer key, which a DNS rebinding page does
 		// not have; the protection would refuse a reverse proxy on localhost.
 		DisableLocalhostProtection: true,
+	}))
+}
+
+// refuseBatches rejects JSON-RPC batches, which would run many tool calls
+// for one request's rate limit token. MCP dropped them in 2025-06-18.
+func refuseBatches(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			http.Error(w, "cannot read the request body", http.StatusRequestEntityTooLarge)
+			return
+		}
+		if bytes.HasPrefix(bytes.TrimLeft(body, " \t\r\n"), []byte("[")) {
+			http.Error(w, "JSON-RPC batches are not supported", http.StatusBadRequest)
+			return
+		}
+		r.Body = io.NopCloser(bytes.NewReader(body))
+		next.ServeHTTP(w, r)
 	})
 }
 
@@ -102,7 +124,13 @@ func add[In any](s *mcp.Server, c *client, e endpoint) {
 	t := &mcp.Tool{Name: e.name, Description: e.description, Annotations: &mcp.ToolAnnotations{
 		Title: e.title, ReadOnlyHint: e.method == http.MethodGet, DestructiveHint: &no, OpenWorldHint: &no,
 	}}
-	mcp.AddTool(s, t, func(ctx context.Context, _ *mcp.CallToolRequest, in In) (*mcp.CallToolResult, any, error) {
+	mcp.AddTool(s, t, func(ctx context.Context, _ *mcp.CallToolRequest, in In) (res *mcp.CallToolResult, _ any, err error) {
+		defer func() { // an unrecovered panic here would end the process
+			if v := recover(); v != nil {
+				slog.ErrorContext(ctx, "panic in MCP tool", "tool", e.name, "panic", fmt.Sprint(v))
+				res, err = nil, errors.New("internal error")
+			}
+		}()
 		return c.run(ctx, e, in)
 	})
 }

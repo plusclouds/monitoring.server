@@ -123,3 +123,13 @@ func TestMCPPlatformKeyTenants(t *testing.T) {
 	tool(t, b, "get_device", map[string]any{"device_id": host["id"]}, true)
 	tool(t, b, "add_check", map[string]any{"device_id": host["id"], "name": "p", "plugin": "icmp"}, true)
 }
+
+// MCP requests draw from the key's rate limit, whatever they ask for.
+func TestMCPRateLimit(t *testing.T) {
+	e := setup(t, true, func(c *config.Config) {
+		c.API.MCP = true
+		c.Platform.TenantDefaults.APIRatePerMinute = 6 // a burst of one
+	})
+	e.must(e.do("POST", "/mcp", e.adminKey, map[string]any{}), 400)
+	e.must(e.do("POST", "/mcp", e.adminKey, map[string]any{}), 429)
+}
